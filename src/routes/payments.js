@@ -89,7 +89,7 @@ function calculateAmount(program, paid, amountType) {
   const remaining = Math.max(program.price_cents - paid, 0);
   if (remaining === 0) return 0;
   let amountCents = remaining;
-  if (amountType === 'deposit') amountCents = Math.ceil(program.price_cents * 0.4);
+  if (amountType === 'deposit') amountCents = Math.ceil(program.price_cents * 0.5);
   if (amountType === 'full') amountCents = remaining === program.price_cents ? program.price_cents : remaining;
   return Math.min(amountCents, remaining);
 }
@@ -210,7 +210,7 @@ router.post(
       .get(programId);
     if (!program) return fail(res, 400, 'Unknown or inactive program.');
 
-    // The first payment for a program is a 40% deposit. "Balance" means
+    // The first payment for a program is a 50% deposit. "Balance" means
     // program price minus previous successful payments for that program.
     const paid = (await db
       .prepare(
@@ -224,7 +224,7 @@ router.post(
     if (remaining === 0) return fail(res, 400, 'This program is already paid in full.');
 
     let amountCents = program.price_cents;
-    if (amountType === 'deposit') amountCents = Math.ceil(program.price_cents * 0.4);
+    if (amountType === 'deposit') amountCents = Math.ceil(program.price_cents * 0.5);
     if (amountType === 'balance') amountCents = remaining;
     if (amountType === 'full') amountCents = remaining === program.price_cents ? program.price_cents : remaining;
     amountCents = Math.min(amountCents, remaining);
