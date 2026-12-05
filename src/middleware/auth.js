@@ -1,9 +1,8 @@
 const jwt = require("jsonwebtoken");
 const config = require("../config");
-const db = require("../db");
 const { fail } = require("../utils/http");
 
-async function requireAuth(req, res, next) {
+function requireAuth(req, res, next) {
   const header = req.headers.authorization || "";
 
   if (!header.startsWith("Bearer ")) {
@@ -13,82 +12,72 @@ async function requireAuth(req, res, next) {
   const token = header.slice(7).trim();
 
   if (!token) {
-    return fail(res, 401, "Authentication required.");
+    return fail(res, 401, "Token is missing.");
   }
 
   try {
-    console.log("AUTH TOKEN:", {
-      exists: !!token,
-      type: typeof token,
-      parts: token.split(".").length,
-      length: token.length,
-    });
-
     const payload = jwt.verify(token, config.jwtSecret);
 
-    const user = await db
-      .prepare("SELECT id, email, role, is_active FROM users WHERE id = ?")
-      .get(payload.id);
-
-    if (!user) {
-      return fail(res, 401, "Authentication required.");
-    }
-
-    if (!user.is_active) {
-      return fail(res, 403, "This account is inactive.");
+    if (!payload.id) {
+      return fail(res, 401, "Invalid session payload.");
     }
 
     req.user = {
-      id: user.id,
-      email: user.email,
-      role: user.role,
+      id: payload.id,
+      email: payload.email,
+      role: payload.role || "student",
     };
 
-    next();
+    return next();
   } catch (err) {
-    console.error("JWT error:", err.message);
+    console.error("JWT verification error:", err.name, err.message);
 
     return fail(res, 401, "Invalid or expired session.");
   }
 }
 
-async function optionalAuth(req, _res, next) {
-  const header = req.headers.authorization || '';
-  if (!header.startsWith('Bearer ')) return next();
+function optionalAuth(req, res, next) {
+  const header = req.headers.authorization || "";
+
+  if (!header.startsWith("Bearer ")) {
+    return next();
+  }
+
   try {
-    const payload = jwt.verify(header.slice(7).trim(), config.jwtSecret);
-    const user = await db.prepare('SELECT id, email, role, is_active FROM users WHERE id = ?').get(payload.id);
-    if (user && user.is_active) {
-      req.user = { id: user.id, email: user.email, role: user.role };
+    const token = header.slice(7).trim();
+    const payload = jwt.verify(token, config.jwtSecret);
+
+    if (payload.id) {
+      req.user = {
+        id: payload.id,
+        email: payload.email,
+        role: payload.role || "student",
+      };
     }
-  } catch {
-    // Public booking requests may proceed without authentication.
-  }
-  next();
-}
-
-function requireAdmin(req, res, next) {
-  if (!req.user || req.user.role !== "ADMIN") {
-    return fail(res, 403, "Administrator access required.");
+  } catch (err) {
+    console.error("Optional JWT error:", err.message);
   }
 
-  next();
+  return next();
 }
 
 function requireRole(...roles) {
   return (req, res, next) => {
     if (!req.user || !roles.includes(req.user.role)) {
-      return fail(res, 403, "You do not have permission to do that.");
+      return fail(res, 403, "You do not have permission.");
     }
 
-    next();
+    return next();
   };
 }
 
-module.exports = {
-  optionalAuth,
-  requireAuth,
-  requireAdmin,
-  requireRole,
-};
+function requireAdmin(req, res, next) {
+  return requireRole("ADMIN")(req, res, next);
+}
 
+module.exports = {
+  requireAuth,
+  optionalAuth,
+  requireRole,
+  requireAdmin,
+};

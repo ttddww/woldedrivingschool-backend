@@ -1,3 +1,5 @@
+const supabase = require('../supabaseClient');
+const supabaseAdmin = require("../supabaseAdmin");
 const crypto = require('crypto');
 const express = require('express');
 const bcrypt = require('bcryptjs');
@@ -40,91 +42,319 @@ const registerSchema = z.object({
   notes: z.string().max(2000).optional().nullable(),
 });
 
+// router.post(
+//   '/register',
+//   validate(registerSchema),
+//   asyncHandler(async (req, res) => {
+//     const data = req.validated;
+//     const existing = await db.prepare('SELECT id FROM users WHERE lower(email) = lower(?)').get(data.email);
+//     if (existing) return fail(res, 409, 'An account with that email already exists.');
+
+//     if (data.programId) {
+//       const program = await db.prepare('SELECT id FROM programs WHERE id = ? AND is_active = 1').get(data.programId);
+//       if (!program) return fail(res, 400, 'Unknown or inactive program.');
+//     }
+
+//     const passwordHash = bcrypt.hashSync(data.password, 12);
+//     const created = await db.transaction(async () => {
+//       const info = await db
+//         .prepare(`INSERT INTO users (email, password_hash, role) VALUES (?, ?, 'STUDENT')`)
+//         .run(data.email.toLowerCase(), passwordHash);
+//       await db.prepare(
+//         `INSERT INTO student_profiles (
+//           user_id, first_name, last_name, phone, date_of_birth, address_line, city, state, postal_code,
+//           program_id, driving_experience, preferred_time, emergency_contact_name, emergency_contact_phone, notes
+//         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+//       ).run(
+//         info.lastInsertRowid,
+//         data.firstName,
+//         data.lastName,
+//         data.phone,
+//         data.dateOfBirth || null,
+//         data.addressLine || null,
+//         data.city || null,
+//         data.state || 'VA',
+//         data.postalCode || null,
+//         data.programId || null,
+//         data.drivingExperience || null,
+//         data.preferredTime || null,
+//         data.emergencyContactName || null,
+//         data.emergencyContactPhone || null,
+//         data.notes || null,
+//       );
+//       return info.lastInsertRowid;
+//     })();
+
+//     const user = await db.prepare('SELECT * FROM users WHERE id = ?').get(created);
+//     const bundle = await loadUserBundle(user.id);
+//     await notify({
+//       userId: user.id,
+//       type: 'registration',
+//       title: 'Welcome to Wolde Driving School',
+//       body: 'Your student account is ready. You can book a lesson and pay for your program from the dashboard.',
+//     });
+//     await sendMail({
+//       to: user.email,
+//       subject: 'Registration received — Wolde Driving School',
+//       text: `Hi ${data.firstName},\n\nThank you for registering with Wolde Driving School in Alexandria, VA.\nYou can log in anytime to book lessons and complete payment.\n\nPhone: 703-398-9915\n`,
+//     });
+
+//     return ok(res, { token: signToken(user), user: bundle }, 201);
+//   }),
+// );
+
+
 router.post(
-  '/register',
+  "/register",
   validate(registerSchema),
   asyncHandler(async (req, res) => {
     const data = req.validated;
-    const existing = await db.prepare('SELECT id FROM users WHERE lower(email) = lower(?)').get(data.email);
-    if (existing) return fail(res, 409, 'An account with that email already exists.');
 
+    // Validate program before creating the Supabase account.
     if (data.programId) {
-      const program = await db.prepare('SELECT id FROM programs WHERE id = ? AND is_active = 1').get(data.programId);
-      if (!program) return fail(res, 400, 'Unknown or inactive program.');
+      const program = await db
+        .prepare("SELECT id FROM programs WHERE id = ? AND is_active = 1")
+        .get(data.programId);
+
+      if (!program) {
+        return fail(res, 400, "Unknown or inactive program.");
+      }
     }
 
-    const passwordHash = bcrypt.hashSync(data.password, 12);
-    const created = await db.transaction(async () => {
-      const info = await db
-        .prepare(`INSERT INTO users (email, password_hash, role) VALUES (?, ?, 'STUDENT')`)
-        .run(data.email.toLowerCase(), passwordHash);
-      await db.prepare(
-        `INSERT INTO student_profiles (
-          user_id, first_name, last_name, phone, date_of_birth, address_line, city, state, postal_code,
-          program_id, driving_experience, preferred_time, emergency_contact_name, emergency_contact_phone, notes
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).run(
-        info.lastInsertRowid,
-        data.firstName,
-        data.lastName,
-        data.phone,
-        data.dateOfBirth || null,
-        data.addressLine || null,
-        data.city || null,
-        data.state || 'VA',
-        data.postalCode || null,
-        data.programId || null,
-        data.drivingExperience || null,
-        data.preferredTime || null,
-        data.emergencyContactName || null,
-        data.emergencyContactPhone || null,
-        data.notes || null,
+    // 1. Create the authentication account in Supabase.
+    const { data: authData, error: authError } = await supabase.auth.signUp({
+      email: data.email.toLowerCase(),
+      password: data.password,
+      options: {
+        data: {
+          first_name: data.firstName,
+          last_name: data.lastName,
+          role: "STUDENT",
+        },
+      },
+    });
+
+    if (authError) {
+      if (
+        authError.message.toLowerCase().includes("already registered") ||
+        authError.message.toLowerCase().includes("already exists")
+      ) {
+        return fail(res, 409, "An account with that email already exists.");
+      }
+
+      console.error("Supabase registration error:", authError);
+      return fail(res, 400, "Unable to create your account.");
+    }
+
+    // 2. Get the Supabase-generated user ID.
+    const userId = authData.user?.id;
+    console.log("Supabase user ID:", userId);
+
+    if (!userId) {
+      return fail(res, 400, "Account creation failed.");
+    }
+
+    // 3. Insert additional student information into student_profiles.
+    const { error: profileError } = await supabase
+      .from("student_profiles")
+      .insert({
+        user_id: userId,
+        first_name: data.firstName,
+        last_name: data.lastName,
+        phone: data.phone,
+        date_of_birth: data.dateOfBirth || null,
+        address_line: data.addressLine || null,
+        city: data.city || null,
+        state: data.state || "VA",
+        postal_code: data.postalCode || null,
+        program_id: data.programId || null,
+        driving_experience: data.drivingExperience || null,
+        preferred_time: data.preferredTime || null,
+        emergency_contact_name: data.emergencyContactName || null,
+        emergency_contact_phone: data.emergencyContactPhone || null,
+        notes: data.notes || null,
+      });
+
+    if (profileError) {
+      console.error("Student profile creation error:", profileError);
+      return fail(
+        res,
+        500,
+        "Your account was created, but your student profile could not be saved. Please contact support.",
       );
-      return info.lastInsertRowid;
-    })();
+    }
 
-    const user = await db.prepare('SELECT * FROM users WHERE id = ?').get(created);
-    const bundle = await loadUserBundle(user.id);
+    // 4. Send registration notification.
+
     await notify({
-      userId: user.id,
-      type: 'registration',
-      title: 'Welcome to Wolde Driving School',
-      body: 'Your student account is ready. You can book a lesson and pay for your program from the dashboard.',
-    });
-    await sendMail({
-      to: user.email,
-      subject: 'Registration received — Wolde Driving School',
-      text: `Hi ${data.firstName},\n\nThank you for registering with Wolde Driving School in Alexandria, VA.\nYou can log in anytime to book lessons and complete payment.\n\nPhone: 703-398-9915\n`,
+      userId,
+      type: "registration",
+      title: "Welcome to Wolde Driving School",
+      body: "Your student account is ready. You can book a lesson and pay for your program from the dashboard.",
     });
 
-    return ok(res, { token: signToken(user), user: bundle }, 201);
+    // 5. Send welcome email.
+    await sendMail({
+      to: authData.user.email,
+      subject: "Registration received — Wolde Driving School",
+      text: `Hi ${data.firstName},
+
+Thank you for registering with Wolde Driving School in Alexandria, VA.
+You can log in anytime to book lessons and complete payment.
+
+Phone: 703-398-9915
+`,
+    });
+
+    // 6. Return the Supabase authentication information.
+    return ok(
+      res,
+      {
+        token: authData.session?.access_token || null,
+        user: {
+          id: userId,
+          email: authData.user.email,
+          role: "STUDENT",
+          firstName: data.firstName,
+          lastName: data.lastName,
+        },
+        requiresEmailConfirmation: !authData.session,
+      },
+      201,
+    );
   }),
 );
 
-router.post(
-  '/login',
-  validate(
-    z.object({
-      email: z.string().email(),
-      password: z.string().min(1),
-    }),
-  ),
-  async (req, res) => {
-    const { email, password } = req.validated;
-    const user = await db.prepare('SELECT * FROM users WHERE lower(email) = lower(?)').get(email);
-    if (!user || !bcrypt.compareSync(password, user.password_hash)) {
-      return fail(res, 401, 'Email or password is incorrect.');
-    }
-    if (!user.is_active) return fail(res, 403, 'This account is inactive. Please contact the school.');
-    return ok(res, { token: signToken(user), user: await loadUserBundle(user.id) });
-  },
-);
 
-router.get('/me', requireAuth, async (req, res) => {
-  const user = await loadUserBundle(req.user.id);
-  if (!user) return fail(res, 404, 'User not found.');
-  return ok(res, { user });
+
+
+router.post("/login", async (req, res) => {
+  try {
+    const { email, password } = req.body;
+
+    if (!email || !password) {
+      return res.status(400).json({
+        ok: false,
+        error: "Email and password are required.",
+      });
+    }
+
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: email.trim(),
+      password,
+    });
+
+    if (error || !data.user) {
+      return res.status(401).json({
+        ok: false,
+        error: "Invalid email or password.",
+      });
+    }
+
+    const user = data.user;
+
+    const { data: profile, error: profileError } = await supabaseAdmin
+      .from("student_profiles")
+      .select("*")
+      .eq("user_id", user.id)
+      .maybeSingle();
+
+    if (profileError) {
+      console.error("Profile lookup error:", profileError);
+
+      return res.status(500).json({
+        ok: false,
+        error: "Unable to load student profile.",
+      });
+    }
+
+    if (!profile) {
+      return res.status(404).json({
+        ok: false,
+        error: "Student profile not found.",
+      });
+    }
+
+    const token = signToken({
+      id: user.id,
+      email: user.email,
+      role: profile.role || "student",
+    });
+
+    return res.json({
+      ok: true,
+      token,
+      user: {
+        id: user.id,
+        email: user.email,
+        role: profile.role || "student",
+        firstName: profile.first_name,
+        lastName: profile.last_name,
+        phone: profile.phone,
+        programId: profile.program_id,
+      },
+    });
+  } catch (err) {
+    console.error("Login error:", err);
+
+    return res.status(500).json({
+      ok: false,
+      error: "Login failed.",
+    });
+  }
 });
+
+
+
+
+
+router.get("/me", requireAuth, async (req, res) => {
+  try {
+    const { data: profile, error } = await supabaseAdmin
+      .from("student_profiles")
+      .select("*")
+      .eq("user_id", req.user.id)
+      .maybeSingle();
+
+    if (error) {
+      console.error("Profile lookup error:", error);
+
+      return res.status(500).json({
+        ok: false,
+        error: "Unable to load student profile.",
+      });
+    }
+
+    if (!profile) {
+      return res.status(404).json({
+        ok: false,
+        error: "Student profile not found.",
+      });
+    }
+
+    return res.json({
+      ok: true,
+      user: {
+        id: req.user.id,
+        email: req.user.email,
+        role: profile.role || "student",
+        firstName: profile.first_name,
+        lastName: profile.last_name,
+        phone: profile.phone,
+        programId: profile.program_id,
+      },
+    });
+  } catch (err) {
+    console.error("Me route error:", err);
+
+    return res.status(500).json({
+      ok: false,
+      error: "Unable to retrieve user.",
+    });
+  }
+});
+
+
 
 router.patch(
   '/me',
