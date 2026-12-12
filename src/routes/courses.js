@@ -1,23 +1,23 @@
 const express = require('express');
 const db = require('../db');
+const { ok, fail } = require('../utils/http');
+const { mapProgram } = require('../services/helpers');
 
 const router = express.Router();
 
-function toCourse(row) {
-  return { ...row, includes: JSON.parse(row.includes || '[]') };
-}
-
-// GET /api/courses - list (Courses.tsx)
 router.get('/', async (_req, res) => {
-  const rows = await db.prepare('SELECT * FROM courses ORDER BY price ASC').all();
-  res.json({ courses: rows.map(toCourse) });
+  const rows = await db
+    .prepare('SELECT * FROM courses WHERE is_active = 1 ')
+    .all();
+  return ok(res, { courses: rows.map(mapProgram) });
 });
 
-// GET /api/courses/:id - detail (CourseDetail.tsx)
-router.get('/:id', async (req, res) => {
-  const row = await db.prepare('SELECT * FROM courses WHERE id = ?').get(req.params.id);
-  if (!row) return res.status(404).json({ error: 'Course not found.' });
-  res.json({ course: toCourse(row) });
+router.get('/:slug', async (req, res) => {
+  const row = await db
+    .prepare('SELECT * FROM courses WHERE (slug = ? OR CAST(id AS TEXT) = ?) AND is_active = 1')
+    .get(req.params.slug, req.params.slug);
+  if (!row) return fail(res, 404, 'Course not found.');
+  return ok(res, { course: mapProgram(row) });
 });
 
 module.exports = router;

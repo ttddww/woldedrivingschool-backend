@@ -67,12 +67,12 @@ router.patch('/notifications/:id/read', async (req, res) => {
     .prepare('UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?')
     .run(req.params.id, req.user.id);
   if (result.changes === 0) return fail(res, 404, 'Notification not found.');
-  return ok(res, { updated: true });
+  return ok(res, { updated: 1 });
 });
 
 router.post('/notifications/read-all', async (req, res) => {
   await db.prepare('UPDATE notifications SET is_read = 1 WHERE user_id = ?').run(req.user.id);
-  return ok(res, { updated: true });
+  return ok(res, { updated: 1 });
 });
 
 module.exports = router;

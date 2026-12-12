@@ -131,7 +131,7 @@ router.delete('/students/:id', async (req, res) => {
   const user = await db.prepare(`SELECT * FROM users WHERE id = ? AND role = 'STUDENT'`).get(req.params.id);
   if (!user) return fail(res, 404, 'Student not found.');
   await db.prepare('DELETE FROM users WHERE id = ?').run(user.id);
-  return ok(res, { deleted: true });
+  return ok(res, { deleted: 1 });
 });
 
 router.get('/programs', async (_req, res) => {
@@ -252,9 +252,9 @@ router.patch(
 );
 
 router.delete('/faqs/:id', async (req, res) => {
-  const result = await db.prepare('DELETE FROM faqs WHERE id = ?').run(req.params.id);
+  const result = await db.prepare('DELETE FROM faqs WHERE id = ?').run(String(req.params.id)) ;
   if (result.changes === 0) return fail(res, 404, 'FAQ not found.');
-  return ok(res, { deleted: true });
+  return ok(res, { deleted: 1 });
 });
 
 router.get('/testimonials', async (_req, res) =>
@@ -320,8 +320,8 @@ router.patch(
 );
 
 router.delete('/testimonials/:id', async (req, res) => {
-  await db.prepare('DELETE FROM testimonials WHERE id = ?').run(req.params.id);
-  return ok(res, { deleted: true });
+  await db.prepare('DELETE FROM testimonials WHERE id = ?').run(String(req.params.id));
+  return ok(res, { deleted: 1 });
 });
 
 router.get('/settings', async (_req, res) => {

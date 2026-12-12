@@ -41,7 +41,7 @@ function mapProgram(row) {
     ctaLabel: row.cta_label,
     pagePath: row.page_path,
     isActive: Boolean(row.is_active),
-    sortOrder: row.sort_order,
+    // sortOrder: row.sort_order,
   };
 }
 

@@ -54,7 +54,7 @@ router.post(
       toDate: z.string().min(8),
       startHour: z.number().int().min(0).max(23).default(9),
       endHour: z.number().int().min(1).max(23).default(17),
-      weekdaysOnly: z.boolean().default(true),
+      weekdaysOnly: z.boolean().default(1),
     }),
   ),
   async (req, res) => {
@@ -117,9 +117,9 @@ router.delete('/:id', async (req, res) => {
     )
     .get(req.params.id);
   if (taken) return fail(res, 409, 'Cannot delete a slot with an active appointment. Cancel the booking first.');
-  const result = await db.prepare('DELETE FROM availability_slots WHERE id = ?').run(req.params.id);
+  const result = await db.prepare('DELETE FROM availability_slots WHERE id = ?').run(String(req.params.id));
   if (result.changes === 0) return fail(res, 404, 'Slot not found.');
-  return ok(res, { deleted: true });
+  return ok(res, { deleted: 1 });
 });
 
 router.post(
@@ -136,8 +136,8 @@ router.post(
 );
 
 router.delete('/blocked-dates/:date', async (req, res) => {
-  await db.prepare('DELETE FROM blocked_dates WHERE blocked_date = ?').run(req.params.date);
-  return ok(res, { deleted: true });
+  await db.prepare('DELETE FROM blocked_dates WHERE blocked_date = ?').run(String(req.params.date));
+  return ok(res, { deleted: 1 });
 });
 
 module.exports = router;

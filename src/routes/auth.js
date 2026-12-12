@@ -32,8 +32,8 @@ const registerSchema = z.object({
   state: z.string().max(40).optional().nullable(),
   postalCode: z.string().max(20).optional().nullable(),
   programId: z.preprocess(
-    (v) => (v === '' || v === null || v === undefined ? null : Number(v)),
-    z.number().int().positive().nullable().optional(),
+    (v) => (v === '' || v === null || v === undefined ? null : String(v)),
+    z.string().uuid().nullable().optional(),
   ),
   drivingExperience: z.string().max(80).optional().nullable(),
   preferredTime: z.string().max(80).optional().nullable(),
@@ -114,7 +114,7 @@ router.post(
     if (data.programId) {
       const program = await db
         .prepare("SELECT id FROM programs WHERE id = ? AND is_active = 1")
-        .get(data.programId);
+        .get(String(data.programId));
 
       if (!program) {
         return fail(res, 400, "Unknown or inactive program.");
@@ -147,7 +147,8 @@ router.post(
     }
 
     // 2. Get the Supabase-generated user ID.
-    const userId = authData.user?.id;
+    const userId = authData.user?.id; 
+    console.log("Supabase registration successful:", authData);
     console.log("Supabase user ID:", userId);
 
     if (!userId) {
@@ -275,14 +276,10 @@ router.post("/login", async (req, res) => {
       });
     }
 
-    const token = signToken({
-      id: user.id,
-      email: user.email,
-      role: profile.role || "student",
-    });
+    const token = data.session.access_token;
 
     return res.json({
-      ok: true,
+      ok: 1,
       token,
       user: {
         id: user.id,
@@ -333,7 +330,7 @@ router.get("/me", requireAuth, async (req, res) => {
     }
 
     return res.json({
-      ok: true,
+      ok: 1,
       user: {
         id: req.user.id,
         email: req.user.email,

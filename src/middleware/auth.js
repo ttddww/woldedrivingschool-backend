@@ -1,8 +1,8 @@
-const jwt = require("jsonwebtoken");
-const config = require("../config");
+const supabase = require("../supabaseClient");
+const supabaseAdmin = require("../supabaseAdmin");
 const { fail } = require("../utils/http");
 
-function requireAuth(req, res, next) {
+async function requireAuth(req, res, next) {
   const header = req.headers.authorization || "";
 
   if (!header.startsWith("Bearer ")) {
@@ -16,27 +16,42 @@ function requireAuth(req, res, next) {
   }
 
   try {
-    const payload = jwt.verify(token, config.jwtSecret);
+    // Verify the Supabase access token.
+    const {
+      data: { user },
+      error,
+    } = await supabase.auth.getUser(token);
 
-    if (!payload.id) {
-      return fail(res, 401, "Invalid session payload.");
+    if (error || !user) {
+      return fail(res, 401, "Invalid or expired session.");
+    }
+
+    // Get the user's trusted role from the database.
+    const { data: profile, error: profileError } = await supabaseAdmin
+      .from("student_profiles")
+      .select("role")
+      .eq("user_id", user.id)
+      .maybeSingle();
+
+    if (profileError) {
+      console.error("Authentication profile error:", profileError);
+      return fail(res, 500, "Unable to verify user permissions.");
     }
 
     req.user = {
-      id: payload.id,
-      email: payload.email,
-      role: payload.role || "student",
+      id: user.id,
+      email: user.email,
+      role: profile?.role || "STUDENT",
     };
 
     return next();
   } catch (err) {
-    console.error("JWT verification error:", err.name, err.message);
-
+    console.error("Authentication error:", err.message);
     return fail(res, 401, "Invalid or expired session.");
   }
 }
 
-function optionalAuth(req, res, next) {
+async function optionalAuth(req, res, next) {
   const header = req.headers.authorization || "";
 
   if (!header.startsWith("Bearer ")) {
@@ -45,17 +60,27 @@ function optionalAuth(req, res, next) {
 
   try {
     const token = header.slice(7).trim();
-    const payload = jwt.verify(token, config.jwtSecret);
 
-    if (payload.id) {
+    const {
+      data: { user },
+      error,
+    } = await supabase.auth.getUser(token);
+
+    if (!error && user) {
+      const { data: profile } = await supabaseAdmin
+        .from("student_profiles")
+        .select("role")
+        .eq("user_id", user.id)
+        .maybeSingle();
+
       req.user = {
-        id: payload.id,
-        email: payload.email,
-        role: payload.role || "student",
+        id: user.id,
+        email: user.email,
+        role: profile?.role || "STUDENT",
       };
     }
   } catch (err) {
-    console.error("Optional JWT error:", err.message);
+    console.error("Optional authentication error:", err.message);
   }
 
   return next();

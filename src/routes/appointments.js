@@ -24,7 +24,7 @@ async function slotAvailable(slotId) {
     )
     .get(slotId);
   if (taken) return { ok: false, error: 'That time slot is already booked.' };
-  return { ok: true, slot };
+  return { ok: 1, slot };
 }
 
 function mapAppointment(row) {
@@ -90,8 +90,10 @@ router.post(
   requireAuth,
   validate(
     z.object({
-      programId: z.coerce.number().int().positive(),
-      slotId: z.coerce.number().int().positive(),
+      // programId: z.coerce.number().int().positive(),
+      programId: z.string().uuid(),
+      // slotId: z.coerce.number().int().positive(),
+      slotId: z.string().uuid(),
       notes: z.string().max(2000).optional().nullable(),
     }),
   ),
@@ -187,7 +189,7 @@ router.post(
 router.post(
   '/:id/reschedule',
   requireAuth,
-  validate(z.object({ slotId: z.coerce.number().int().positive() })),
+  validate(z.object({ slotId: z.string().uuid() })),
   asyncHandler(async (req, res) => {
     const row = await db.prepare(`${listSql} WHERE a.id = ?`).get(req.params.id);
     if (!row) return fail(res, 404, 'Appointment not found.');

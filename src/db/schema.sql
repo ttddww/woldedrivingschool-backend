@@ -3,7 +3,7 @@
 -- responses and frontend behavior remain compatible with the SQLite version.
 
 CREATE TABLE IF NOT EXISTS users (
-  id BIGSERIAL PRIMARY KEY,
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   email TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
   role TEXT NOT NULL DEFAULT 'STUDENT' CHECK (role IN ('STUDENT', 'ADMIN')),
@@ -15,7 +15,7 @@ CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
 CREATE INDEX IF NOT EXISTS idx_users_role ON users(role);
 
 CREATE TABLE IF NOT EXISTS programs (
-  id BIGSERIAL PRIMARY KEY,
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   slug TEXT NOT NULL UNIQUE,
   name TEXT NOT NULL,
   price_cents INTEGER NOT NULL CHECK (price_cents >= 0),
@@ -33,8 +33,8 @@ CREATE TABLE IF NOT EXISTS programs (
 );
 
 CREATE TABLE IF NOT EXISTS student_profiles (
-  id BIGSERIAL PRIMARY KEY,
-  user_id BIGINT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
   first_name TEXT NOT NULL,
   last_name TEXT NOT NULL,
   phone TEXT NOT NULL,
@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS student_profiles (
   city TEXT,
   state TEXT,
   postal_code TEXT,
-  program_id BIGINT REFERENCES programs(id) ON DELETE SET NULL,
+  program_id UUID REFERENCES programs(id) ON DELETE SET NULL,
   driving_experience TEXT,
   preferred_time TEXT,
   emergency_contact_name TEXT,
@@ -72,8 +72,8 @@ CREATE TABLE IF NOT EXISTS instructors (
 );
 
 CREATE TABLE IF NOT EXISTS bookings (
-  id BIGSERIAL PRIMARY KEY,
-  user_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID REFERENCES users(id) ON DELETE SET NULL,
   name TEXT NOT NULL,
   phone TEXT NOT NULL,
   email TEXT NOT NULL,
@@ -100,17 +100,17 @@ CREATE TABLE IF NOT EXISTS availability_slots (
 CREATE INDEX IF NOT EXISTS idx_slots_starts ON availability_slots(starts_at);
 
 CREATE TABLE IF NOT EXISTS blocked_dates (
-  id BIGSERIAL PRIMARY KEY,
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   blocked_date TEXT NOT NULL UNIQUE,
   reason TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS appointments (
-  id BIGSERIAL PRIMARY KEY,
-  user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  program_id BIGINT NOT NULL REFERENCES programs(id) ON DELETE RESTRICT,
-  slot_id BIGINT NOT NULL REFERENCES availability_slots(id) ON DELETE RESTRICT,
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  program_id UUID NOT NULL REFERENCES programs(id) ON DELETE RESTRICT,
+  slot_id UUID NOT NULL REFERENCES availability_slots(id) ON DELETE RESTRICT,
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','completed','cancelled')),
   student_notes TEXT,
   admin_notes TEXT,
@@ -126,10 +126,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_appt_active_slot
   ON appointments(slot_id) WHERE status IN ('pending','approved','completed');
 
 CREATE TABLE IF NOT EXISTS payments (
-  id BIGSERIAL PRIMARY KEY,
-  user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  program_id BIGINT NOT NULL REFERENCES programs(id) ON DELETE RESTRICT,
-  appointment_id BIGINT REFERENCES appointments(id) ON DELETE SET NULL,
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  program_id UUID NOT NULL REFERENCES programs(id) ON DELETE RESTRICT,
+  appointment_id UUID REFERENCES appointments(id) ON DELETE SET NULL,
   amount_cents INTEGER NOT NULL,
   currency TEXT NOT NULL DEFAULT 'usd',
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','paid','failed','canceled','refunded')),
@@ -150,7 +150,7 @@ CREATE INDEX IF NOT EXISTS idx_payments_user ON payments(user_id);
 CREATE INDEX IF NOT EXISTS idx_payments_status ON payments(status);
 
 CREATE TABLE IF NOT EXISTS contact_messages (
-  id BIGSERIAL PRIMARY KEY,
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid() ,
   name TEXT NOT NULL,
   email TEXT NOT NULL,
   phone TEXT,
@@ -164,7 +164,7 @@ CREATE TABLE IF NOT EXISTS contact_messages (
 CREATE INDEX IF NOT EXISTS idx_contact_status ON contact_messages(status);
 
 CREATE TABLE IF NOT EXISTS testimonials (
-  id BIGSERIAL PRIMARY KEY,
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   quote TEXT NOT NULL,
   attribution TEXT NOT NULL,
   program_name TEXT,
@@ -176,7 +176,7 @@ CREATE TABLE IF NOT EXISTS testimonials (
 );
 
 CREATE TABLE IF NOT EXISTS faqs (
-  id BIGSERIAL PRIMARY KEY,
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   question TEXT NOT NULL,
   answer TEXT NOT NULL,
   is_published INTEGER NOT NULL DEFAULT 1,
@@ -186,8 +186,8 @@ CREATE TABLE IF NOT EXISTS faqs (
 );
 
 CREATE TABLE IF NOT EXISTS password_reset_tokens (
-  id BIGSERIAL PRIMARY KEY,
-  user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   token_hash TEXT NOT NULL UNIQUE,
   expires_at TIMESTAMPTZ NOT NULL,
   used_at TIMESTAMPTZ,
@@ -196,8 +196,8 @@ CREATE TABLE IF NOT EXISTS password_reset_tokens (
 CREATE INDEX IF NOT EXISTS idx_reset_user ON password_reset_tokens(user_id);
 
 CREATE TABLE IF NOT EXISTS notifications (
-  id BIGSERIAL PRIMARY KEY,
-  user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   type TEXT NOT NULL,
   title TEXT NOT NULL,
   body TEXT NOT NULL,
@@ -213,7 +213,7 @@ CREATE TABLE IF NOT EXISTS site_settings (
 );
 
 CREATE TABLE IF NOT EXISTS email_outbox (
-  id BIGSERIAL PRIMARY KEY,
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid()     ,
   to_email TEXT NOT NULL,
   subject TEXT NOT NULL,
   text_body TEXT NOT NULL,
